@@ -91,6 +91,8 @@ textarea{width:100%;resize:vertical;font:13px/1.4 var(--mono)}
 
 .model{margin:0;font-size:12px;color:var(--muted)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted)}
+.legend .lt{font-style:normal}
+.legend .spanv{font-weight:inherit}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:12px;height:12px;border-radius:3px;display:inline-block;background:var(--raise)}
 .sw.up{background:var(--up)} .sw.dn{background:var(--dn)}
@@ -232,6 +234,7 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
     <div class="field wide"><label for="coinsIn">Coins</label><textarea id="coinsIn" rows="3" spellcheck="false" autocapitalize="characters" autocomplete="off"></textarea><small>Bybit USDT perps, separated by commas or spaces. Use Bybit's name, e.g. 1000PEPE.</small></div>
     <div class="field"><label for="mixIn">Leverage mix</label><select id="mixIn"><option value="retail">Retail mix: 5–100x</option><option value="even">Even split: 10/25/50/100x</option></select></div>
     <div class="field"><label for="lbIn">Lookback</label><select id="lbIn"><option value="3">3 days</option><option value="7">7 days</option><option value="10">10 days</option></select></div>
+    <div class="field"><label for="spanIn">Totals range (Σ)</label><select id="spanIn"><option value="5">5% above and below</option><option value="10">10% above and below</option><option value="15">15% above and below</option><option value="20">20% above and below</option></select></div>
     <div class="field"><label for="sigIn">Cluster threshold</label><select id="sigIn"><option value="0.2">20% of strongest</option><option value="0.3">30% of strongest</option><option value="0.4">40% of strongest</option></select></div>
     <div class="field"><label>Exchanges</label><label class="check"><input type="checkbox" id="binIn"> Add Binance open interest</label><label class="check"><input type="checkbox" id="okxIn"> Add OKX open interest</label><label class="check"><input type="checkbox" id="gateIn"> Add Gate.io open interest</label><label class="check"><input type="checkbox" id="krakenIn"> Add Kraken open interest</label><label class="check"><input type="checkbox" id="mexcIn"> Add MEXC open interest</label></div>
     <h2>Alerts</h2>
@@ -246,8 +249,8 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
   <p class="model" id="model"></p>
 
   <div class="legend" aria-hidden="true">
-    <span><i class="sw up"></i>▲ Σ shorts within 15% above</span>
-    <span><i class="sw dn"></i>▼ Σ longs within 15% below</span>
+    <span><i class="sw up"></i><em class="lt">▲ Σ shorts within <b class="spanv">15</b>% above</em></span>
+    <span><i class="sw dn"></i><em class="lt">▼ Σ longs within <b class="spanv">15</b>% below</em></span>
     <span><i class="sw big"></i>shaded = bigger side (1.5× or more)</span>
   </div>
 
@@ -297,7 +300,7 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
       <li>What's left is grouped in 0.1% steps and smoothed. The cluster shown is the closest peak within 15% that reaches your threshold (30% of the strongest peak on that side by default).</li>
       <li>Real liquidations come from Bybit's, Binance's and OKX's liquidation streams (OKX's while its open interest is switched on, valued at the bankruptcy price). Binance sends at most one per coin per second, so its totals run low.</li>
       <li>"Crowded" tags appear when funding and the Bybit long/short account ratio both lean hard one way.</li>
-      <li>The ▲ and ▼ figures in each row (Σ) are the totals of all estimated liquidations within 15% on that side: shorts above, longs below. The side with 1.5× the other is shaded. The nearest pools are in a coin's detail. The cumulative table in a coin's detail shows how far price must run to clear them.</li>
+      <li>The ▲ and ▼ figures in each row (Σ) are the totals of all estimated liquidations within the totals range on that side (5, 10, 15 or 20% in Settings; 15% unless changed): shorts above, longs below. The side with 1.5× the other is shaded. The nearest pools are in a coin's detail. The cumulative table in a coin's detail shows how far price must run to clear them.</li>
       <li>These are estimates, so read each level as a zone of about ±0.5%. An exchange is left out for a coin when its price doesn't match Bybit's (more than 15% apart after 1000-unit scaling): the same ticker is then a different token there.</li>
     </ul>
   </details>
@@ -493,6 +496,7 @@ const MIXES = {
 };
 const LOOKBACK = { '3': 288, '7': 672, '10': 1000 };
 const SIGS = [0.2, 0.3, 0.4];
+const SPANS = [5, 10, 15, 20];   // % above and below price for the Σ totals and the cumulative table
 const ALERT_PCTS = [0.3, 0.5, 1];
 const BIGGER = 1.5;             // shade the pool that is 1.5x the other side
 const SWEEP_TTL = 30 * 60000;   // sweep tags stay on a row for 30 min
@@ -539,6 +543,7 @@ const settings = {
   mix: store.get('mix', 'retail'),
   lookback: String(store.get('lookback', '10')),
   sig: Number(store.get('sig', 0.3)),
+  span: Number(store.get('span', 15)),
   sort: store.get('sort', 'list'),
   binance: store.get('binance', true) !== false,
   okx: store.get('okx', true) !== false,
@@ -564,6 +569,7 @@ if (!LOOKBACK[settings.lookback]) settings.lookback = '10';
 if (SIGS.indexOf(settings.sig) < 0) settings.sig = 0.3;
 if (ALERT_PCTS.indexOf(settings.alertPct) < 0) settings.alertPct = 0.5;
 if (['list', 'near', 'lopsided', 'liqs'].indexOf(settings.sort) < 0) settings.sort = 'list';
+if (SPANS.indexOf(settings.span) < 0) settings.span = 15;
 
 // ---------- state ----------
 const S = new Map();            // symbol -> coin state
@@ -1121,8 +1127,8 @@ function makeRow(st) {
     '<button class="rowbtn" type="button" aria-expanded="false" aria-controls="' + id + '">' +
       '<span class="coin"><span class="name"></span><span class="tags"></span></span>' +
       '<span class="px"><b class="price">—</b><i class="chg"></i></span>' +
-      '<span class="cl up" title="All short liquidations within 15% above price"><span class="arrow" aria-hidden="true">▲</span><b class="cp">loading</b></span>' +
-      '<span class="cl dn" title="All long liquidations within 15% below price"><span class="arrow" aria-hidden="true">▼</span><b class="cp"></b></span>' +
+      '<span class="cl up" title="All short liquidations within ' + settings.span + '% above price"><span class="arrow" aria-hidden="true">▲</span><b class="cp">loading</b></span>' +
+      '<span class="cl dn" title="All long liquidations within ' + settings.span + '% below price"><span class="arrow" aria-hidden="true">▼</span><b class="cp"></b></span>' +
       '<canvas class="strip" aria-hidden="true"></canvas>' +
     '</button>' +
     '<div class="detail" id="' + id + '" hidden>' +
@@ -1193,9 +1199,9 @@ function paintRow(st) {
     drawStrip(st);
     return;
   }
-  // the tiles show Σ: every liquidation level within 15% on that side (the totals of the detail panel's cumulative
-  // table); the side with 1.5x the other is shaded
-  const tu = r.up.total || 0, td = r.down.total || 0;
+  // the tiles show Σ: every liquidation level within the totals range on that side (the totals of the detail panel's
+  // cumulative table); the side with 1.5x the other is shaded
+  const ct = cumLevels(st), tu = ct ? ct.up.total : 0, td = ct ? ct.dn.total : 0;
   el.upP.textContent = 'Σ ' + fusd(tu); el.dnP.textContent = 'Σ ' + fusd(td);
   el.up.classList.toggle('big', tu > 0 && tu >= BIGGER * td);
   el.dn.classList.toggle('big', td > 0 && td >= BIGGER * tu);
@@ -1577,13 +1583,13 @@ function fillLiqs(st) {
   }
 }
 
-// Cumulative pools: the price each side has to reach for 25 / 50 / 75 / 90 % of its pools (within 15%) to be
+// Cumulative pools: the price each side has to reach for 25 / 50 / 75 / 90 % of its pools (within the totals range) to be
 // liquidated, and how many dollars that is. Built from the raw profile, so it adds up the small levels too.
 const CUM_MARKS = [0.25, 0.5, 0.75, 0.9, 1];
 function cumLevels(st) {
   const r = st.res, pr = r && r.prof;
   if (!pr) return null;
-  const lim = Math.round(LIQ_DEFAULTS.searchPct / LIQ_DEFAULTS.binPct);
+  const lim = Math.min(pr.half, Math.round(settings.span / 100 / LIQ_DEFAULTS.binPct));   // the profile reaches ±25%
   const side = (H, sg) => {
     let tot = 0;
     for (let k = 1; k <= lim; k++) tot += H[pr.half + sg * k] || 0;
@@ -1605,10 +1611,10 @@ function paintCum(st) {
   if (!el) return;
   el.textContent = '';
   const c = cumLevels(st);
-  if (!c || !(c.up.total + c.dn.total > 0)) { el.textContent = 'No pools within 15% of price.'; return; }
+  if (!c || !(c.up.total + c.dn.total > 0)) { el.textContent = 'No pools within ' + settings.span + '% of price.'; return; }
   const tot = document.createElement('p'); tot.className = 'posn';
   const add = (k, v, cls) => { const sp = document.createElement('span'); sp.append(k + ' '); const b = document.createElement('b'); b.textContent = v; if (cls) b.className = cls; sp.appendChild(b); tot.appendChild(sp); };
-  add('Total within 15%: ▲ shorts', fusd(c.up.total), 'c-up');
+  add('Total within ' + settings.span + '%: ▲ shorts', fusd(c.up.total), 'c-up');
   add('▼ longs', fusd(c.dn.total), 'c-dn');
   const big = c.up.total >= c.dn.total ? c.up.total : c.dn.total, small = Math.min(c.up.total, c.dn.total);
   if (small > 0) add(c.up.total >= c.dn.total ? 'More above:' : 'More below:', (big / small).toFixed(2) + '×');
@@ -1626,7 +1632,7 @@ function paintCum(st) {
   };
   CUM_MARKS.forEach((mk, i) => {
     const tr = document.createElement('tr');
-    const a = document.createElement('td'); a.textContent = mk === 1 ? 'All (15%)' : Math.round(mk * 100) + '%';
+    const a = document.createElement('td'); a.textContent = mk === 1 ? 'All (' + settings.span + '%)' : Math.round(mk * 100) + '%';
     const b = document.createElement('td'); b.className = 'c-up'; cell(b, c.up.marks[i]);
     const d = document.createElement('td'); d.className = 'c-dn'; cell(d, c.dn.marks[i]);
     tr.append(a, b, d); tb.appendChild(tr);
@@ -1635,7 +1641,7 @@ function paintCum(st) {
   const wrap = document.createElement('div'); wrap.className = 'tablewrap'; wrap.appendChild(tbl);
   el.appendChild(wrap);
   const note = document.createElement('p'); note.className = 'note';
-  note.textContent = 'Each cell: the price to reach, how far that is, and the dollars liquidated by then (every pool between price and that level). A fast move can liquidate more, as forced buying (or selling) pushes price on into the next layer; a slow one less, as traders close or add margin on the way. The model looks 15% out, so there can be more beyond the last row.';
+  note.textContent = 'Each cell: the price to reach, how far that is, and the dollars liquidated by then (every pool between price and that level). A fast move can liquidate more, as forced buying (or selling) pushes price on into the next layer; a slow one less, as traders close or add margin on the way. The range is set in Settings (Totals range); there can be more beyond the last row.';
   el.appendChild(note);
 }
 
@@ -1792,6 +1798,15 @@ function setLive() {
   else { s = 'warn'; t = ws && ws.readyState === 0 ? 'Connecting' : 'Reconnecting'; }
   el.dataset.s = s;
   $('#liveTxt').textContent = t;
+}
+
+// the totals range in the legend and the row tiles' tooltips
+function paintSpan() {
+  for (const e of document.querySelectorAll('.spanv')) e.textContent = settings.span;
+  for (const st of S.values()) if (st.el) {
+    st.el.up.title = 'All short liquidations within ' + settings.span + '% above price';
+    st.el.dn.title = 'All long liquidations within ' + settings.span + '% below price';
+  }
 }
 
 function paintModel() {
@@ -2052,6 +2067,7 @@ function fillForm() {
   $('#mixIn').value = settings.mix;
   $('#lbIn').value = settings.lookback;
   $('#sigIn').value = String(settings.sig);
+  $('#spanIn').value = String(settings.span);
   $('#binIn').checked = settings.binance;
   $('#okxIn').checked = settings.okx;
   $('#gateIn').checked = settings.gate;
@@ -2095,6 +2111,8 @@ function applySettings() {
   settings.mix = MIXES[mix] ? mix : 'retail';
   settings.lookback = LOOKBACK[lb] ? lb : '10';
   settings.sig = SIGS.indexOf(sig) >= 0 ? sig : 0.3;
+  const span = Number($('#spanIn').value);
+  if (span !== settings.span) { settings.span = SPANS.indexOf(span) >= 0 ? span : 15; paintSpan(); for (const st of S.values()) { st.paint = true; st.listKey = ''; } }
   settings.binance = bin;
   if (okx !== settings.okx) { if (okx) setTimeout(connectOkxWS, 0); else stopOkxWS(); }
   settings.okx = okx;
@@ -2106,7 +2124,7 @@ function applySettings() {
   settings.alertPct = ALERT_PCTS.indexOf(ap) >= 0 ? ap : 0.5;
   settings.sound = $('#soundIn').checked;
   settings.awake = $('#awakeIn').checked;
-  for (const k of ['mix', 'lookback', 'sig', 'binance', 'okx', 'gate', 'kraken', 'mexc', 'alerts', 'alertPct', 'sound', 'awake']) store.set(k, settings[k]);
+  for (const k of ['mix', 'lookback', 'sig', 'span', 'binance', 'okx', 'gate', 'kraken', 'mexc', 'alerts', 'alertPct', 'sound', 'awake']) store.set(k, settings[k]);
   applyWake();
   if (settings.alerts && settings.sound) unlockAudio();      // the Apply tap counts as the gesture iOS needs
   if (coins.length && coins.join() !== settings.coins.join()) { settings.coins = coins; store.set('coins', coins); applyCoins(); }
@@ -2140,7 +2158,7 @@ function bindUI() {
   });
   $('#resetBtn').addEventListener('click', () => {
     $('#coinsIn').value = DEFAULT_COINS.join(', ');
-    $('#mixIn').value = 'retail'; $('#lbIn').value = '10'; $('#sigIn').value = '0.3';
+    $('#mixIn').value = 'retail'; $('#lbIn').value = '10'; $('#sigIn').value = '0.3'; $('#spanIn').value = '15';
     $('#binIn').checked = true; $('#okxIn').checked = true; $('#gateIn').checked = true; $('#krakenIn').checked = true; $('#mexcIn').checked = true; $('#alertIn').checked = true; $('#alertPctIn').value = '0.5'; $('#soundIn').checked = true;
     $('#awakeIn').checked = false;
   });
@@ -2184,6 +2202,7 @@ function boot() {
   for (const s of order) { const st = newState(s); S.set(s, st); ul.appendChild(makeRow(st)); }
   bindUI();
   paintModel();
+  paintSpan();
   paintRecord();
   paintSoundBtn();
   $('#clock').textContent = hhmmss(Date.now());
