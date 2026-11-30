@@ -249,8 +249,8 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
   <p class="model" id="model"></p>
 
   <div class="legend" aria-hidden="true">
-    <span><i class="sw up"></i><em class="lt">▲ Σ shorts within <b class="spanv">15</b>% above</em></span>
-    <span><i class="sw dn"></i><em class="lt">▼ Σ longs within <b class="spanv">15</b>% below</em></span>
+    <span><i class="sw up"></i><em class="lt">▲ Σ shorts within <b class="spanv">5</b>% above</em></span>
+    <span><i class="sw dn"></i><em class="lt">▼ Σ longs within <b class="spanv">5</b>% below</em></span>
     <span><i class="sw big"></i>shaded = bigger side (1.5× or more)</span>
   </div>
 
@@ -300,7 +300,7 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
       <li>What's left is grouped in 0.1% steps and smoothed. The cluster shown is the closest peak within 15% that reaches your threshold (30% of the strongest peak on that side by default).</li>
       <li>Real liquidations come from Bybit's, Binance's and OKX's liquidation streams (OKX's while its open interest is switched on, valued at the bankruptcy price). Binance sends at most one per coin per second, so its totals run low.</li>
       <li>"Crowded" tags appear when funding and the Bybit long/short account ratio both lean hard one way.</li>
-      <li>The ▲ and ▼ figures in each row (Σ) are the totals of all estimated liquidations within the totals range on that side (5, 10, 15 or 20% in Settings; 15% unless changed): shorts above, longs below. The side with 1.5× the other is shaded. The nearest pools are in a coin's detail. The cumulative table in a coin's detail shows how far price must run to clear them.</li>
+      <li>The ▲ and ▼ figures in each row (Σ) are the totals of all estimated liquidations within the totals range on that side (5, 10, 15 or 20% in Settings; 5% unless changed): shorts above, longs below. The side with 1.5× the other is shaded. The nearest pools are in a coin's detail. The cumulative table in a coin's detail shows how far price must run to clear them.</li>
       <li>These are estimates, so read each level as a zone of about ±0.5%. An exchange is left out for a coin when its price doesn't match Bybit's (more than 15% apart after 1000-unit scaling): the same ticker is then a different token there.</li>
     </ul>
   </details>
@@ -541,9 +541,9 @@ function sanitizeCoins(v) {
 const settings = {
   coins: sanitizeCoins(store.get('coins', DEFAULT_COINS)),
   mix: store.get('mix', 'retail'),
-  lookback: String(store.get('lookback', '10')),
+  lookback: String(store.get('lookback', '7')),
   sig: Number(store.get('sig', 0.3)),
-  span: Number(store.get('span', 15)),
+  span: Number(store.get('span', 5)),
   sort: store.get('sort', 'list'),
   binance: store.get('binance', true) !== false,
   okx: store.get('okx', true) !== false,
@@ -565,11 +565,11 @@ for (const add of ['QNT']) {
   }
 }
 if (!MIXES[settings.mix]) settings.mix = 'retail';
-if (!LOOKBACK[settings.lookback]) settings.lookback = '10';
+if (!LOOKBACK[settings.lookback]) settings.lookback = '7';
 if (SIGS.indexOf(settings.sig) < 0) settings.sig = 0.3;
 if (ALERT_PCTS.indexOf(settings.alertPct) < 0) settings.alertPct = 0.5;
 if (['list', 'near', 'lopsided', 'liqs'].indexOf(settings.sort) < 0) settings.sort = 'list';
-if (SPANS.indexOf(settings.span) < 0) settings.span = 15;
+if (SPANS.indexOf(settings.span) < 0) settings.span = 5;
 
 // ---------- state ----------
 const S = new Map();            // symbol -> coin state
@@ -2109,10 +2109,10 @@ function applySettings() {
   const modelChanged = mix !== settings.mix || lb !== settings.lookback || sig !== settings.sig || bin !== settings.binance ||
     okx !== settings.okx || mexc !== settings.mexc || gate !== settings.gate || kraken !== settings.kraken;
   settings.mix = MIXES[mix] ? mix : 'retail';
-  settings.lookback = LOOKBACK[lb] ? lb : '10';
+  settings.lookback = LOOKBACK[lb] ? lb : '7';
   settings.sig = SIGS.indexOf(sig) >= 0 ? sig : 0.3;
   const span = Number($('#spanIn').value);
-  if (span !== settings.span) { settings.span = SPANS.indexOf(span) >= 0 ? span : 15; paintSpan(); for (const st of S.values()) { st.paint = true; st.listKey = ''; } }
+  if (span !== settings.span) { settings.span = SPANS.indexOf(span) >= 0 ? span : 5; paintSpan(); for (const st of S.values()) { st.paint = true; st.listKey = ''; } }
   settings.binance = bin;
   if (okx !== settings.okx) { if (okx) setTimeout(connectOkxWS, 0); else stopOkxWS(); }
   settings.okx = okx;
@@ -2158,7 +2158,7 @@ function bindUI() {
   });
   $('#resetBtn').addEventListener('click', () => {
     $('#coinsIn').value = DEFAULT_COINS.join(', ');
-    $('#mixIn').value = 'retail'; $('#lbIn').value = '10'; $('#sigIn').value = '0.3'; $('#spanIn').value = '15';
+    $('#mixIn').value = 'retail'; $('#lbIn').value = '7'; $('#sigIn').value = '0.3'; $('#spanIn').value = '5';
     $('#binIn').checked = true; $('#okxIn').checked = true; $('#gateIn').checked = true; $('#krakenIn').checked = true; $('#mexcIn').checked = true; $('#alertIn').checked = true; $('#alertPctIn').value = '0.5'; $('#soundIn').checked = true;
     $('#awakeIn').checked = false;
   });

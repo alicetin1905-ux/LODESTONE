@@ -167,7 +167,7 @@ const LIQ_DEFAULTS = {
 // LODESTONE widget: the 3 coins whose nearest liquidation pool is closest to price.
 // Same model and defaults as the LODESTONE page: Bybit + Binance + OKX + Gate + Kraken + MEXC open interest
 // (OKX, Gate, Kraken and MEXC from the file the page's GitHub Action publishes),
-// 10-day lookback, retail 5-100x leverage mix, cluster = peak >= 30% of the biggest.
+// 7-day lookback, retail 5-100x leverage mix, cluster = peak >= 30% of the biggest.
 // Widget parameter (long-press the widget > Edit Widget > Parameter): an optional
 // coin list such as "BTC, ETH, SOL". Leave it empty for the full LODESTONE list.
 // ---------------------------------------------------------------------------
@@ -176,6 +176,7 @@ const EXTRA_URL = 'https://raw.githubusercontent.com/alicetin1905-ux/LODESTONE/d
 const DEFAULT_COINS = ['BTC', 'ETH', 'SOL', 'DOGE', 'SUI', 'ENA', 'WLD', 'DYDX', 'GALA', 'EGLD', 'NEAR', 'XLM', 'BLUR', 'SAND', 'AXS', 'ZIL', 'CHZ', 'GRAM', '1000PEPE', 'KAITO', 'XRP', 'ATOM', '1000BONK', 'QNT'];
 const RETAIL = [[5, 0.10], [10, 0.25], [20, 0.20], [25, 0.20], [50, 0.15], [100, 0.10]];
 const STEP = 900000, KEEP = 1000, DAY = 86400000;
+const LOOK = 672;   // 7-day lookback, the page's default (history kept: KEEP)
 const COL = { bg: '#0b0d14', fg: '#e4e7f0', muted: '#8b91a8', faint: '#4f566f', up: '#2fd4a3', dn: '#ff5577', warn: '#f2b84b' };
 const MINUS = '−';
 
@@ -295,7 +296,7 @@ function extraMap(s, price) {
 }
 
 function computeCoin(c, base, extra) {
-  const candles = c.candles.map((a) => ({ t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], v: a[5], q: a[6] }));
+  const candles = c.candles.slice(-LOOK).map((a) => ({ t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], v: a[5], q: a[6] }));
   const price = candles[candles.length - 1].c;
   const venues = [new Map(c.oi)];
   if (c.bin.length) venues.push(new Map(c.bin));
