@@ -95,7 +95,6 @@ textarea{width:100%;resize:vertical;font:13px/1.4 var(--mono)}
 .sw{width:12px;height:12px;border-radius:3px;display:inline-block;background:var(--raise)}
 .sw.up{background:var(--up)} .sw.dn{background:var(--dn)}
 .sw.big{background:var(--dn-soft)}
-.sw.near{background:transparent;box-shadow:inset 0 0 0 1.5px var(--warn)}
 
 .ladder{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .row{border-bottom:1px solid var(--line)}
@@ -120,14 +119,11 @@ textarea{width:100%;resize:vertical;font:13px/1.4 var(--mono)}
 .cl .arrow{font-size:9px}
 .cl.up .arrow{color:var(--up)} .cl.dn .arrow{color:var(--dn)}
 .cl .cp{font-weight:600}
-.cl .cd{font-style:normal;font-size:11.5px;color:var(--muted);min-width:3.4em;text-align:right}
 .cl.big.up{background:var(--up-soft)} .cl.big.dn{background:var(--dn-soft)}
-.cl.near{box-shadow:inset 0 0 0 1.5px var(--warn)}
-.cl.near .cd{color:var(--warn)}
 .cl.err .cp{color:var(--muted);font-weight:400}
 .strip{grid-area:strip;display:block;width:100%;height:24px;margin-top:7px;border-radius:4px}
 @media (min-width:760px){
-  .rowbtn{grid-template-columns:8.5rem 9.5rem 11rem minmax(0,1fr) 11rem;grid-template-areas:"coin px dn strip up";padding:9px 6px}
+  .rowbtn{grid-template-columns:8.5rem 9.5rem 8rem minmax(0,1fr) 8rem;grid-template-areas:"coin px dn strip up";padding:9px 6px}
   .strip{margin-top:0;height:26px}
   .cl.up{justify-content:flex-start}
 }
@@ -250,10 +246,9 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
   <p class="model" id="model"></p>
 
   <div class="legend" aria-hidden="true">
-    <span><i class="sw up"></i>▲ shorts liquidated above</span>
-    <span><i class="sw dn"></i>▼ longs liquidated below</span>
-    <span><i class="sw big"></i>shaded = bigger pool (1.5× or more)</span>
-    <span><i class="sw near"></i>amber = within 1%</span>
+    <span><i class="sw up"></i>▲ Σ shorts within 15% above</span>
+    <span><i class="sw dn"></i>▼ Σ longs within 15% below</span>
+    <span><i class="sw big"></i>shaded = bigger side (1.5× or more)</span>
   </div>
 
   <ul class="ladder" id="ladder" aria-label="Coins"></ul>
@@ -302,6 +297,7 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
       <li>What's left is grouped in 0.1% steps and smoothed. The cluster shown is the closest peak within 15% that reaches your threshold (30% of the strongest peak on that side by default).</li>
       <li>Real liquidations come from Bybit's, Binance's and OKX's liquidation streams (OKX's while its open interest is switched on, valued at the bankruptcy price). Binance sends at most one per coin per second, so its totals run low.</li>
       <li>"Crowded" tags appear when funding and the Bybit long/short account ratio both lean hard one way.</li>
+      <li>The ▲ and ▼ figures in each row (Σ) are the totals of all estimated liquidations within 15% on that side: shorts above, longs below. The side with 1.5× the other is shaded. The nearest pools are in a coin's detail. The cumulative table in a coin's detail shows how far price must run to clear them.</li>
       <li>These are estimates, so read each level as a zone of about ±0.5%. An exchange is left out for a coin when its price doesn't match Bybit's (more than 15% apart after 1000-unit scaling): the same ticker is then a different token there.</li>
     </ul>
   </details>
@@ -498,7 +494,6 @@ const MIXES = {
 const LOOKBACK = { '3': 288, '7': 672, '10': 1000 };
 const SIGS = [0.2, 0.3, 0.4];
 const ALERT_PCTS = [0.3, 0.5, 1];
-const NEAR_PCT = 1.0;           // amber when price is within 1% of a pool
 const BIGGER = 1.5;             // shade the pool that is 1.5x the other side
 const SWEEP_TTL = 30 * 60000;   // sweep tags stay on a row for 30 min
 const LIQ_KEEP = 3 * 3600000;   // real liquidations kept for 3 h
@@ -1126,8 +1121,8 @@ function makeRow(st) {
     '<button class="rowbtn" type="button" aria-expanded="false" aria-controls="' + id + '">' +
       '<span class="coin"><span class="name"></span><span class="tags"></span></span>' +
       '<span class="px"><b class="price">—</b><i class="chg"></i></span>' +
-      '<span class="cl up"><span class="arrow" aria-hidden="true">▲</span><b class="cp">loading</b><i class="cd"></i></span>' +
-      '<span class="cl dn"><span class="arrow" aria-hidden="true">▼</span><b class="cp"></b><i class="cd"></i></span>' +
+      '<span class="cl up" title="All short liquidations within 15% above price"><span class="arrow" aria-hidden="true">▲</span><b class="cp">loading</b></span>' +
+      '<span class="cl dn" title="All long liquidations within 15% below price"><span class="arrow" aria-hidden="true">▼</span><b class="cp"></b></span>' +
       '<canvas class="strip" aria-hidden="true"></canvas>' +
     '</button>' +
     '<div class="detail" id="' + id + '" hidden>' +
@@ -1155,8 +1150,8 @@ function makeRow(st) {
   q('.name').textContent = base(st.sym);
   st.el = {
     li: li, btn: q('.rowbtn'), tags: q('.tags'), price: q('.price'), chg: q('.chg'),
-    up: q('.cl.up'), upP: q('.cl.up .cp'), upD: q('.cl.up .cd'),
-    dn: q('.cl.dn'), dnP: q('.cl.dn .cp'), dnD: q('.cl.dn .cd'),
+    up: q('.cl.up'), upP: q('.cl.up .cp'),
+    dn: q('.cl.dn'), dnP: q('.cl.dn .cp'),
     strip: q('.strip'), det: q('.detail'), posn: q('.posn'), candles: q('.candles'), chart: q('.chart'),
     pUp: q('.peaks.up'), pDn: q('.peaks.dn'), cum: q('.cum'), liqs: q('.liqs'), facts: q('.facts'),
     flow: q('.flow'), hz: q('.hz'), heatTog: q('.clegend .tog'), cnote: q('.cnote'), walls: q('.walls')
@@ -1169,14 +1164,6 @@ function makeRow(st) {
     if (detailChart && detailChart.layer) detailChart.layer.update();
   });
   return li;
-}
-
-function setCl(st, box, pEl, dEl, c) {
-  if (!c) { pEl.textContent = 'none'; dEl.textContent = '≤15%'; box.classList.remove('near'); return; }
-  const d = (c.px / st.price - 1) * 100;
-  pEl.textContent = fp(st, c.px);
-  dEl.textContent = fpct(d);
-  box.classList.toggle('near', Math.abs(d) <= NEAR_PCT);
 }
 
 function crowd(st) {
@@ -1201,16 +1188,17 @@ function paintRow(st) {
   el.up.classList.toggle('err', st.status === 'error');
   if (st.status === 'error' || !r) {
     el.upP.textContent = st.status === 'error' ? st.err : 'loading';
-    el.upD.textContent = ''; el.dnP.textContent = ''; el.dnD.textContent = '';
-    el.up.classList.remove('big', 'near'); el.dn.classList.remove('big', 'near');
+    el.dnP.textContent = '';
+    el.up.classList.remove('big'); el.dn.classList.remove('big');
     drawStrip(st);
     return;
   }
-  setCl(st, el.up, el.upP, el.upD, r.up.nearest);
-  setCl(st, el.dn, el.dnP, el.dnD, r.down.nearest);
-  const su = r.up.nearest ? r.up.nearest.size : 0, sd = r.down.nearest ? r.down.nearest.size : 0;
-  el.up.classList.toggle('big', su > 0 && su >= BIGGER * sd);
-  el.dn.classList.toggle('big', sd > 0 && sd >= BIGGER * su);
+  // the tiles show Σ: every liquidation level within 15% on that side (the totals of the detail panel's cumulative
+  // table); the side with 1.5x the other is shaded
+  const tu = r.up.total || 0, td = r.down.total || 0;
+  el.upP.textContent = 'Σ ' + fusd(tu); el.dnP.textContent = 'Σ ' + fusd(td);
+  el.up.classList.toggle('big', tu > 0 && tu >= BIGGER * td);
+  el.dn.classList.toggle('big', td > 0 && td >= BIGGER * tu);
   paintTags(st);
   drawStrip(st);
   if (openSym === st.sym) paintDetail(st);
