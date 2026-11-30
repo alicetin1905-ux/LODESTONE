@@ -177,6 +177,11 @@ a.btn{color:var(--fg);text-decoration:none;display:inline-block}
 .rec-stats .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .rec-stats .v{font:600 15px/1.2 var(--mono);font-variant-numeric:tabular-nums}
 .tablewrap{overflow-x:auto}
+.cumt{width:100%}
+.cumt th{white-space:normal}
+.cumt td{vertical-align:top;font-variant-numeric:tabular-nums}
+.cumt td b{font-weight:600}
+.cumt .usd{display:block;color:var(--fg);font-weight:500}
 .rec{width:100%;border-collapse:collapse;font:12px/1.3 var(--mono);font-variant-numeric:tabular-nums}
 .rec th{text-align:left;font:600 10px var(--sans);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:4px 8px 4px 0;white-space:nowrap}
 .rec td{padding:5px 8px 5px 0;border-top:1px dashed var(--line);white-space:nowrap}
@@ -1142,6 +1147,7 @@ function makeRow(st) {
         '<div class="col"><h3 class="h-up">Above price · shorts liquidated</h3><ol class="peaks up"></ol></div>' +
         '<div class="col"><h3 class="h-dn">Below price · longs liquidated</h3><ol class="peaks dn"></ol></div>' +
       '</div>' +
+      '<div class="col"><h3>How far price must run to liquidate the pools</h3><div class="cum"></div></div>' +
       '<div class="col"><h3>Real liquidations, last 3 hours</h3><ol class="liqs"></ol></div>' +
       '<p class="facts"></p>' +
     '</div>';
@@ -1152,7 +1158,7 @@ function makeRow(st) {
     up: q('.cl.up'), upP: q('.cl.up .cp'), upD: q('.cl.up .cd'),
     dn: q('.cl.dn'), dnP: q('.cl.dn .cp'), dnD: q('.cl.dn .cd'),
     strip: q('.strip'), det: q('.detail'), posn: q('.posn'), candles: q('.candles'), chart: q('.chart'),
-    pUp: q('.peaks.up'), pDn: q('.peaks.dn'), liqs: q('.liqs'), facts: q('.facts'),
+    pUp: q('.peaks.up'), pDn: q('.peaks.dn'), cum: q('.cum'), liqs: q('.liqs'), facts: q('.facts'),
     flow: q('.flow'), hz: q('.hz'), heatTog: q('.clegend .tog'), cnote: q('.cnote'), walls: q('.walls')
   };
   st.el.btn.addEventListener('click', () => toggle(st.sym));
@@ -1583,6 +1589,68 @@ function fillLiqs(st) {
   }
 }
 
+// Cumulative pools: the price each side has to reach for 25 / 50 / 75 / 90 % of its pools (within 15%) to be
+// liquidated, and how many dollars that is. Built from the raw profile, so it adds up the small levels too.
+const CUM_MARKS = [0.25, 0.5, 0.75, 0.9, 1];
+function cumLevels(st) {
+  const r = st.res, pr = r && r.prof;
+  if (!pr) return null;
+  const lim = Math.round(LIQ_DEFAULTS.searchPct / LIQ_DEFAULTS.binPct);
+  const side = (H, sg) => {
+    let tot = 0;
+    for (let k = 1; k <= lim; k++) tot += H[pr.half + sg * k] || 0;
+    const out = [];
+    let cum = 0, mi = 0;
+    for (let k = 1; k <= lim && mi < CUM_MARKS.length; k++) {
+      cum += H[pr.half + sg * k] || 0;
+      while (mi < CUM_MARKS.length && tot > 0 && cum >= CUM_MARKS[mi] * tot * (1 - 1e-9)) {
+        out.push({ px: pr.lo + (pr.half + sg * k) * pr.bw, usd: cum });
+        mi++;
+      }
+    }
+    return { total: tot, marks: out };
+  };
+  return { up: side(pr.SH, 1), dn: side(pr.LH, -1) };
+}
+function paintCum(st) {
+  const el = st.el.cum;
+  if (!el) return;
+  el.textContent = '';
+  const c = cumLevels(st);
+  if (!c || !(c.up.total + c.dn.total > 0)) { el.textContent = 'No pools within 15% of price.'; return; }
+  const tot = document.createElement('p'); tot.className = 'posn';
+  const add = (k, v, cls) => { const sp = document.createElement('span'); sp.append(k + ' '); const b = document.createElement('b'); b.textContent = v; if (cls) b.className = cls; sp.appendChild(b); tot.appendChild(sp); };
+  add('Total within 15%: ▲ shorts', fusd(c.up.total), 'c-up');
+  add('▼ longs', fusd(c.dn.total), 'c-dn');
+  const big = c.up.total >= c.dn.total ? c.up.total : c.dn.total, small = Math.min(c.up.total, c.dn.total);
+  if (small > 0) add(c.up.total >= c.dn.total ? 'More above:' : 'More below:', (big / small).toFixed(2) + '×');
+  el.appendChild(tot);
+  const tbl = document.createElement('table'); tbl.className = 'rec';
+  tbl.className = 'rec cumt';
+  tbl.innerHTML = '<thead><tr><th>Liquidated</th><th>▲ Shorts</th><th>▼ Longs</th></tr></thead>';
+  const tb = document.createElement('tbody');
+  // price and move on the first line, cumulative dollars under it, so the table fits a phone
+  const cell = (td, m) => {
+    if (!m) { td.textContent = '—'; return; }
+    const b = document.createElement('b'); b.textContent = fp(st, m.px);
+    const u = document.createElement('span'); u.className = 'usd'; u.textContent = fusd(m.usd);
+    td.append(b, ' ' + fpct((m.px / st.price - 1) * 100), u);
+  };
+  CUM_MARKS.forEach((mk, i) => {
+    const tr = document.createElement('tr');
+    const a = document.createElement('td'); a.textContent = mk === 1 ? 'All (15%)' : Math.round(mk * 100) + '%';
+    const b = document.createElement('td'); b.className = 'c-up'; cell(b, c.up.marks[i]);
+    const d = document.createElement('td'); d.className = 'c-dn'; cell(d, c.dn.marks[i]);
+    tr.append(a, b, d); tb.appendChild(tr);
+  });
+  tbl.appendChild(tb);
+  const wrap = document.createElement('div'); wrap.className = 'tablewrap'; wrap.appendChild(tbl);
+  el.appendChild(wrap);
+  const note = document.createElement('p'); note.className = 'note';
+  note.textContent = 'Each cell: the price to reach, how far that is, and the dollars liquidated by then (every pool between price and that level). A fast move can liquidate more, as forced buying (or selling) pushes price on into the next layer; a slow one less, as traders close or add margin on the way. The model looks 15% out, so there can be more beyond the last row.';
+  el.appendChild(note);
+}
+
 function paintPosn(st) {
   const el = st.el.posn;
   el.textContent = '';
@@ -1607,6 +1675,7 @@ function paintDetail(st) {
     st.listKey = key;
     fillPeaks(st, st.el.pUp, r.up);
     fillPeaks(st, st.el.pDn, r.down);
+    paintCum(st);
     paintPosn(st);
   }
   const n = Math.min(st.candles.length, LOOKBACK[settings.lookback]);
